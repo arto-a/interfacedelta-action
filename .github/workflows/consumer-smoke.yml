@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Run immutable released Action
         id: interfacedelta
-        uses: arto-a/interfacedelta-action@e623fc3101fd4292a6f8c82f46b909eef5b9ebbc # v0.8.0
+        uses: arto-a/interfacedelta-action@72bece52fed59522d1c9425fcd4e11841a3a1a54 # v0.8.1
         with:
           url: https://example.com
           baseline: .interfacedelta/passport.json
