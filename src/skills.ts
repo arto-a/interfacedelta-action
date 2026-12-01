@@ -1,11 +1,11 @@
-import { gzipSync } from 'node:zlib';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
 import {
-  runSkills,
-  sanitizeGithub,
-  skillsToSarif,
-  writeAtomic,
-} from 'interfacedelta';
+  actionScanDirectory,
+  actionWorkspace,
+  writeActionArtifact,
+} from './workspace';
+import { uploadAgentCheckSarif } from './agent-check-upload';
+import { relative, resolve, sep } from 'node:path';
+import { runSkills, sanitizeGithub, skillsToSarif } from 'interfacedelta';
 import type { ActionDependencies, ActionIo } from './action';
 
 /** Opt-in stored-record/local-file mode; upload the same SARIF the CLI emits. */
@@ -46,11 +46,16 @@ export async function runSkillsMode(
       'GITHUB_API_URL must be HTTPS without credentials, query or fragment.',
     );
   }
-  const workspace = resolve(env.GITHUB_WORKSPACE || '.');
-  const directory = resolve(workspace, io.getInput('skills-dir').trim() || '.');
-  const prefix = relative(workspace, directory);
-  if (prefix === '..' || prefix.startsWith(`..${sep}`) || isAbsolute(prefix))
-    throw new Error('skills-dir must be inside GITHUB_WORKSPACE.');
+  const workspace = actionWorkspace(env);
+  const directory = await actionScanDirectory(
+    workspace,
+    io.getInput('skills-dir').trim(),
+    'skills-dir',
+  );
+  const prefix = relative(
+    await actionScanDirectory(workspace, '.', 'workspace'),
+    directory,
+  );
   const outcome = await runSkills(
     {
       dependencies: io.getInput('dependencies').trim() || undefined,
@@ -77,11 +82,8 @@ export async function runSkillsMode(
     })),
   };
   const sarif = JSON.stringify(skillsToSarif(located));
-  const path = resolve(
-    env.GITHUB_WORKSPACE || '.',
-    '.interfacedelta/skills.sarif',
-  );
-  await writeAtomic(path, sarif + '\n', true);
+  const path = resolve(workspace, '.interfacedelta/skills.sarif');
+  await writeActionArtifact(workspace, path, sarif + '\n');
   io.setOutput('skills-sarif-path', path);
   io.setOutput('skills-mentions-count', outcome.report.mentions.length);
   await io.writeSummary(
@@ -95,29 +97,13 @@ export async function runSkillsMode(
       ),
       { file: item.path, startLine: item.line },
     );
-  const response = await (dependencies.fetch ?? fetch)(
-    `${api.href.replace(/\/$/, '')}/repos/${repository}/code-scanning/sarifs`,
-    {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: 'application/vnd.github+json',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        commit_sha: commit,
-        ref,
-        sarif: gzipSync(sarif).toString('base64'),
-      }),
-    },
+  await uploadAgentCheckSarif(
+    sarif,
+    workspace,
+    env,
+    token,
+    dependencies.fetch ?? fetch,
   );
-  await response.body?.cancel();
-  if (!response.ok)
-    throw new Error(
-      `Skills SARIF upload failed (HTTP ${response.status}); check security-events: write and code scanning availability.`,
-    );
   return outcome.exitCode === 1
     ? 'InterfaceDelta skills threshold matched.'
     : undefined;

@@ -84,7 +84,7 @@ inputs:
     description: RFC3339 start time (default baseline creation times).
     required: false
   skills-fail-on:
-    description: Comma-separated skills reasons that fail the job (default report only). tool_changed_since, breaking_change, tool_removed, input_not_recorded, asks_for_payment, not_observed.
+    description: Comma-separated skills reasons that fail the job (default report only). tool_changed_since, breaking_change, tool_removed, input_not_recorded, asks_for_payment, not_observed. input_not_recorded requires signed removedInputs/renamedInputs details, absent from the current live API; without them it cannot detect parameter changes.
     required: false
   watch:
     description: Pro and Team. Sync the dependencies file to InterfaceDelta, which then checks it continuously and delivers each decision to its owner. Run on the default branch with actions/checkout fetch-depth 0, or with github-token for ordering.

@@ -1,3 +1,4 @@
+import { actionWorkspace, writeActionArtifact } from './workspace';
 import { runSkillsMode } from './skills';
 import { runCitationsMode } from './citations';
 import { relative, resolve } from 'node:path';
@@ -31,7 +32,6 @@ import {
   toSarif,
   toGenericAllowlist,
   toGitHubAllowlist,
-  writeAtomic,
   type CheckResult,
   type CheckSetResult,
   type Decision,
@@ -358,6 +358,7 @@ async function runCheck(
   findUses: boolean,
 ): Promise<string | undefined> {
   try {
+    const workspace = actionWorkspace(dependencies.env ?? process.env);
     const policyFormat = io.getInput('policy-export').trim();
     if (policyFormat && policyFormat !== 'github' && policyFormat !== 'generic')
       throw new Error('Input "policy-export" must be github or generic.');
@@ -525,7 +526,8 @@ async function runCheck(
       const path = `.interfacedelta/policy-${policyFormat}.json`;
       const exportPolicy =
         policyFormat === 'github' ? toGitHubAllowlist : toGenericAllowlist;
-      await writeAtomic(
+      await writeActionArtifact(
+        workspace,
         path,
         machineJson(
           exportPolicy(
@@ -536,16 +538,20 @@ async function runCheck(
             },
           ),
         ),
-        true,
       );
       io.setOutput('policy-export-path', path);
     }
     const jsonOutput = io.getInput('json-output').trim();
-    // Atomic rename replaces a planted symlink instead of writing through it.
-    if (jsonOutput) await writeAtomic(jsonOutput, machineJson(set), true);
+    // Every artifact must stay within the workspace without symlink ancestors.
+    if (jsonOutput)
+      await writeActionArtifact(workspace, jsonOutput, machineJson(set));
     const sarifOutput = io.getInput('sarif-output').trim();
     if (sarifOutput)
-      await writeAtomic(sarifOutput, machineJson(toSarif(sarif)), true);
+      await writeActionArtifact(
+        workspace,
+        sarifOutput,
+        machineJson(toSarif(sarif)),
+      );
     await io.writeSummary(
       single ? actionSummary(single) : actionSetSummary(set),
     );
@@ -626,7 +632,7 @@ async function runAgentCheckMode(
       },
     );
     const sarif = machineJson(agentCheckSarif(outcome.report, 1000, workspace));
-    await writeAtomic(AGENT_CHECK_SARIF_PATH, sarif, true);
+    await writeActionArtifact(workspace, AGENT_CHECK_SARIF_PATH, sarif);
     io.setOutput('agent-check-sarif-path', AGENT_CHECK_SARIF_PATH);
     await uploadAgentCheckSarif(
       sarif,
@@ -768,6 +774,19 @@ export async function runAction(
   dependencies: ActionDependencies = {},
 ): Promise<void> {
   const io = redacting(rawIo);
+  // Register before parsing inputs or entering any mode: our own redactor and
+  // GitHub masking both need every credential, including modes without uploads.
+  const env = dependencies.env ?? process.env;
+  for (const secret of [
+    env.INTERFACEDELTA_AGENT_KEY?.trim(),
+    env.INTERFACEDELTA_API_TOKEN?.trim(),
+    io.getInput('github-token').trim(),
+  ]) {
+    if (secret) {
+      registerSecret(secret);
+      io.setSecret(secret);
+    }
+  }
   const failures: string[] = [];
   let modes: {
     check: boolean;

@@ -40,8 +40,8 @@ importers:
         specifier: 3.0.1
         version: 3.0.1
       interfacedelta:
-        specifier: 0.8.0
-        version: 0.8.0
+        specifier: 0.8.1
+        version: 0.8.1
     devDependencies:
       '@types/node':
         specifier: ^22.15.0
@@ -475,8 +475,8 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  interfacedelta@0.8.0:
-    resolution: {integrity: sha512-ld4K43sh7GKd0Z6A0BpgGHLcalVU+SwaMPTeh4ddH88axEsVEDARmfegVtYcIex5xNPTiLGYhuvxslYV/6kR3Q==}
+  interfacedelta@0.8.1:
+    resolution: {integrity: sha512-uAuSbIcgfVSghvy1WAZLyAAp0BuP+KIfTJv9bG4eh3VsVm04YHOrFGX5rlO7Tsk6/n8Dbz5HSiggEd6Soho1rg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -949,7 +949,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  interfacedelta@0.8.0: {}
+  interfacedelta@0.8.1: {}
 
   js-tokens@9.0.1: {}
 

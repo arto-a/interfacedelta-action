@@ -1,10 +1,10 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path';
 import {
-  runCitations,
-  citationsToSarif,
-  writeAtomic,
-  sanitizeGithub,
-} from 'interfacedelta';
+  actionScanDirectory,
+  actionWorkspace,
+  writeActionArtifact,
+} from './workspace';
+import { relative, resolve, sep } from 'node:path';
+import { runCitations, citationsToSarif, sanitizeGithub } from 'interfacedelta';
 import type { ActionDependencies, ActionIo } from './action';
 
 /** Opt-in citations check, with a local SARIF artifact ready for upload. */
@@ -15,11 +15,16 @@ export async function runCitationsMode(
   const env = dependencies.env ?? process.env;
   if (env.INTERFACEDELTA_AGENT_KEY?.trim())
     io.setSecret(env.INTERFACEDELTA_AGENT_KEY.trim());
-  const workspace = resolve(env.GITHUB_WORKSPACE || '.');
-  const dir = resolve(workspace, io.getInput('citations-dir').trim() || '.');
-  const prefix = relative(workspace, dir);
-  if (prefix === '..' || prefix.startsWith(`..${sep}`) || isAbsolute(prefix))
-    throw new Error('citations-dir must be inside GITHUB_WORKSPACE.');
+  const workspace = actionWorkspace(env);
+  const dir = await actionScanDirectory(
+    workspace,
+    io.getInput('citations-dir').trim(),
+    'citations-dir',
+  );
+  const prefix = relative(
+    await actionScanDirectory(workspace, '.', 'workspace'),
+    dir,
+  );
   const outcome = await runCitations(
     {
       dir,
@@ -42,10 +47,10 @@ export async function runCitationsMode(
     })),
   };
   const path = resolve(workspace, '.interfacedelta/citations.sarif');
-  await writeAtomic(
+  await writeActionArtifact(
+    workspace,
     path,
     JSON.stringify(citationsToSarif(located), null, 2) + '\n',
-    true,
   );
   io.setOutput('citations-sarif-path', path);
   io.setOutput('citations-count', outcome.report.citations.length);
